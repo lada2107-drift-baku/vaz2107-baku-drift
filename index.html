@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VAZ 2107 3D Drift — Tofiq Bəhramov Stadionu (RUSTAM GEMS)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #09101a; font-family: system-ui, -apple-system, sans-serif; color: #f8fafc; }
+    #gameCanvas { width: 100%; height: 100%; display: block; }
+    .hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+    .top-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; align-items: center; }
+    .pill { pointer-events: auto; background: rgba(10, 17, 28, 0.8); border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer; backdrop-filter: blur(6px); }
+    .pill.accent { border-color: #22d3ee; color: #67e8f9; }
+    .chant-banner { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.88); border: 1px solid #38bdf8; color: #fef08a; padding: 5px 14px; border-radius: 999px; font-size: 12px; font-weight: 900; letter-spacing: 0.5px; opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
+    .chant-banner.show { opacity: 1; }
+    #minimap { position: fixed; left: 12px; top: 88px; width: 132px; height: 132px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.22); background: rgba(8,13,22,0.86); pointer-events: auto; }
+    .speed-box { position: fixed; right: 14px; bottom: 92px; text-align: right; background: rgba(10,17,28,0.8); padding: 9px 13px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.14); }
+    .speed-val { font-size: 30px; font-weight: 900; line-height: 1; }
+    .nitro-wrap { width: 118px; height: 7px; background: rgba(255,255,255,0.15); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .nitro-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #06b6d4, #67e8f9); }
+    .controls { position: fixed; left: 12px; right: 12px; bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+    .pad { display: flex; gap: 8px; pointer-events: auto; }
+    .btn { width: 58px; height: 58px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.22); background: rgba(15,23,36,0.84); color: #fff; font-weight: 800; font-size: 13px; display: grid; place-items: center; user-select: none; }
+    .btn.active { background: #0891b2; border-color: #67e8f9; }
+    .garage-modal { position: fixed; inset: 0; background: rgba(4, 9, 17, 0.78); display: none; place-items: center; z-index: 30; pointer-events: auto; }
+    .garage-modal.open { display: grid; }
+    .garage-card { width: min(92vw, 430px); background: #0f172a; border: 1px solid rgba(56,189,248,0.45); border-radius: 18px; padding: 18px; }
+    .car-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 12px 0; }
+    .car-opt { padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16); background: #1e293b; color: #fff; font-weight: 700; cursor: pointer; text-align: left; }
+    .car-opt.active { border-color: #22d3ee; background: #0e7490; }
+    .err-box { position: fixed; inset: 16px; background: #1f1215; border: 1px solid #f87171; border-radius: 14px; padding: 16px; display: none; z-index: 50; white-space: pre-wrap; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+  <canvas id="minimap" width="132" height="132"></canvas>
+  <div class="chant-banner" id="chantBanner">QARABAĞ AZƏRBAYCANDIR!!!</div>
+
+  <div class="hud">
+    <div class="top-bar">
+      <button class="pill accent" id="btnGarage">🚗 Qaraj</button>
+      <button class="pill accent" id="btnStadium">🏟️ Stadion</button>
+      <button class="pill" id="btnTime">🌅 <span id="timeLabel">Batım</span></button>
+      <button class="pill" id="btnExit">🚶 Düş</button>
+      <button class="pill" id="btnSound">📣 Səs</button>
+      <div class="pill">💵 <span id="moneyVal">500</span> AZN</div>
+      <div class="pill">🏆 <span id="scoreVal">0</span></div>
+    </div>
+
+    <div class="speed-box">
+      <div class="speed-val" id="hudSpeed">0</div>
+      <div style="font-size:11px;opacity:.85" id="carLabel">KM/S • 07 (VAZ 2107)</div>
+      <div class="nitro-wrap"><div class="nitro-bar" id="nitroBar"></div></div>
+    </div>
+
+    <div class="controls">
+      <div class="pad">
+        <button class="btn" data-k="left">◀</button>
+        <button class="btn" data-k="right">▶</button>
+      </div>
+      <div class="pad">
+        <button class="btn" data-k="nitro">⚡</button>
+        <button class="btn" data-k="down">▼</button>
+        <button class="btn" data-k="up">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="garage-modal" id="garageModal">
+    <div class="garage-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3 style="font-size:17px;">Qaraj — Avtopark Seçimi</h3>
+        <button class="pill" id="closeGarage">✕</button>
+      </div>
+      <div class="car-grid" id="carGrid"></div>
+      <button class="pill accent" style="width:100%;text-align:center;" id="btnColor">🎨 Rəngi Dəyiş (25 AZN)</button>
+    </div>
+  </div>
+
+  <div class="err-box" id="errBox"></div>
+
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script>
+  (function () {
+    const errBox = document.getElementById('errBox');
+    function showError(e) {
+      errBox.style.display = 'block';
+      errBox.textContent = 'Oyun başladılarkən xəta:\n' + (e && e.stack ? e.stack : String(e));
+    }
+
+    try {
+      if (!window.THREE) throw new Error('Three.js yüklənmədi.');
+
+      const canvas = document.getElementById('gameCanvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x1b2a42);
+      scene.fog = new THREE.FogExp2(0x1b2a42, 0.0032);
+
+      const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 1100);
+
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 1.25);
+      scene.add(hemi);
+      const sun = new THREE.DirectionalLight(0xfff2d6, 1.9);
+      sun.position.set(120, 160, 80);
+      scene.add(sun);
+
+      // Tekstura generatoru
+      function makeTextTexture(text, bg, fg, border) {
+        const c = document.createElement('canvas');
+        c.width = 1024; c.height = 220;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.strokeStyle = border;
+        ctx.lineWidth = 10;
+        ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+        ctx.fillStyle = fg;
+        ctx.font = '900 82px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, c.width / 2, c.height / 2 + 4);
+        const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      const gemsTex = makeTextTexture('RUSTAM GEMS', '#07131f', '#ffffff', '#22d3ee');
+      const qarabağTex = makeTextTexture('QARABAĞ AZƏRBAYCANDIR!!!', '#0f5132', '#fef08a', '#ef4444');
+      const aboTex = makeTextTexture('ABO MARKET', '#ea580c', '#ffffff', '#fef08a');
+      const arazTex = makeTextTexture('ARAZ MARKET', '#dc2626', '#ffffff', '#ffffff');
+
+      // Yer + Asfalt yol şəbəkəsi
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(1200, 1200),
+        new THREE.MeshStandardMaterial({ color: 0x26312a, roughness: 0.92 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e242d, roughness: 0.85 });
+      const lineMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+      const roadCoords = [-130, 0, 130, 260];
+      for (const z of roadCoords) {
+        const r = new THREE.Mesh(new THREE.PlaneGeometry(1100, 24), roadMat);
+        r.rotation.x = -Math.PI / 2;
+        r.position.set(0, 0.05, z);
+        scene.add(r);
+        for (let x = -460; x <= 460; x += 36) {
+          const dash = new THREE.Mesh(new THREE.PlaneGeometry(14, 0.8), lineMat);
+          dash.rotation.x = -Math.PI / 2;
+          dash.position.set(x, 0.08, z);
+          scene.add(dash);
+        }
+      }
+      for (const x of roadCoords) {
+        const r = new THREE.Mesh(new THREE.PlaneGeometry(24, 1100), roadMat);
+        r.rotation.x = -Math.PI / 2;
+        r.position.set(x, 0.05, 0);
+        scene.add(r);
+        for (let z = -460; z <= 460; z += 36) {
+          const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 14), lineMat);
+          dash.rotation.x = -Math.PI / 2;
+          dash.position.set(x, 0.08, z);
+          scene.add(dash);
+        }
+      }
+
+      // Əl-qol hərəkətli insan yaradan funksiya
+      function createHuman(shirtColor, pantsColor, scale = 1) {
+        const g = new THREE.Group();
+        const torso = new THREE.Mesh(
+          new THREE.BoxGeometry(0.9, 1.4, 0.55),
+          new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.7 })
+        );
+        torso.position.y = 1.9;
+        g.add(torso);
+
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.42, 10, 10),
+          new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 })
+        );
+        head.position.y = 3.05;
+        g.add(head);
+
+        const armGeo = new THREE.BoxGeometry(0.28, 1.15, 0.28);
+        const armMat = new THREE.MeshStandardMaterial({ color: shirtColor });
+        const leftArm = new THREE.Group(); leftArm.position.set(-0.62, 2.45, 0);
+        const lMesh = new THREE.Mesh(armGeo, armMat); lMesh.position.y = -0.5; leftArm.add(lMesh);
+        const rightArm = new THREE.Group(); rightArm.position.set(0.62, 2.45, 0);
+        const rMesh = new THREE.Mesh(armGeo, armMat); rMesh.position.y = -0.5; rightArm.add(rMesh);
+        g.add(leftArm, rightArm);
+
+        const legGeo = new THREE.BoxGeometry(0.34, 1.2, 0.34);
+        const legMat = new THREE.MeshStandardMaterial({ color: pantsColor });
+        const leftLeg = new THREE.Group(); leftLeg.position.set(-0.24, 1.2, 0);
+        const llMesh = new THREE.Mesh(legGeo, legMat); llMesh.position.y = -0.6; leftLeg.add(llMesh);
+        const rightLeg = new THREE.Group(); rightLeg.position.set(0.24, 1.2, 0);
+        const rlMesh = new THREE.Mesh(legGeo, legMat); rlMesh.position.y = -0.6; rightLeg.add(rlMesh);
+        g.add(leftLeg, rightLeg);
+
+        g.scale.setScalar(scale);
+        g.userData = { leftArm, rightArm, leftLeg, rightLeg, phase: Math.random() * 6.28 };
+        return g;
+      }
+
+      // Açıq hava Tofiq Bəhramov Stadionu (RUSTAM GEMS + Azərkeşlər)
+      const stadium = new THREE.Group();
+      stadium.position.set(-130, 0, 0);
+      scene.add(stadium);
+      const RX = 76, RZ = 54, GATE_HALF = 0.22;
+
+      const pitch = new THREE.Mesh(
+        new THREE.BoxGeometry(RX * 1.75, 0.28, RZ * 1.65),
+        new THREE.MeshStandardMaterial({ color: 0x1f7a3e, roughness: 0.88 })
+      );
+      pitch.position.y = 0.14;
+      stadium.add(pitch);
+
+      const spectators = [];
+      const segs = 56;
+      const seatMat = new THREE.MeshStandardMaterial({ color: 0x2b3648, roughness: 0.78 });
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const normA = Math.atan2(Math.sin(a), Math.cos(a));
+        if (Math.abs(normA) < GATE_HALF) continue;
+        const cosA = Math.cos(a), sinA = Math.sin(a);
+
+        if (i % 2 === 0) {
+          const led = new THREE.Mesh(
+            new THREE.PlaneGeometry(11.5, 2.2),
+            new THREE.MeshBasicMaterial({ map: gemsTex, side: THREE.DoubleSide })
+          );
+          led.position.set(cosA * (RX - 1.5), 1.7, sinA * (RZ - 1.5));
+          led.lookAt(stadium.position.x, 1.7, stadium.position.z);
+          stadium.add(led);
+        }
+
+        for (let t = 0; t < 4; t++) {
+          const tierH = 2.4 + t * 2.2;
+          const step = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.3, 3.2), seatMat);
+          step.position.set(cosA * (RX + t * 3.1), tierH, sinA * (RZ + t * 3.1));
+          step.lookAt(stadium.position.x, tierH, stadium.position.z);
+          stadium.add(step);
+
+          if (t === 1 && i % 2 === 0) {
+            const fan = createHuman([0x0ea5e9, 0xef4444, 0x22c55e, 0xf59e0b][i % 4], 0x1e293b, 0.9);
+            fan.position.set(cosA * (RX + t * 3.1), tierH + 0.6, sinA * (RZ + t * 3.1));
+            fan.lookAt(stadium.position.x, tierH + 0.6, stadium.position.z);
+            stadium.add(fan);
+            spectators.push(fan);
+          }
+        }
+      }
+
+      const chantBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(34, 4.8, 1.4),
+        new THREE.MeshBasicMaterial({ map: qarabağTex })
+      );
+      chantBoard.position.set(0, 14.5, -RZ - 9);
+      stadium.add(chantBoard);
+
+      const gateBanner = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 4.2, 1.4),
+        new THREE.MeshBasicMaterial({ map: gemsTex })
+      );
+      gateBanner.position.set(RX + 3.5, 13.5, 0);
+      gateBanner.rotation.y = Math.PI / 2;
+      stadium.add(gateBanner);
+
+      // Hər tərəfdən görünən market lövhələri (Abo Market & Araz Market)
+      const billboardFaces = [];
+      function createMarket(name, tex, x, z) {
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        const building = new THREE.Mesh(
+          new THREE.BoxGeometry(24, 11, 18),
+          new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.75 })
+        );
+        building.position.y = 5.5;
+        g.add(building);
+
+        const signPivot = new THREE.Group();
+        signPivot.position.set(0, 13.2, 0);
+        const signMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(22, 4.6),
+          new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+        );
+        signPivot.add(signMesh);
+        g.add(signPivot);
+        billboardFaces.push(signPivot);
+        scene.add(g);
+      }
+      createMarket('ABO MARKET', aboTex, 65, -65);
+      createMarket('ARAZ MARKET', arazTex, 195, 65);
+
+      // Qraxta / Domino əmiləri
+      const dominoGroup = new THREE.Group();
+      dominoGroup.position.set(65, 0, 65);
+      const table = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.2, 4.2, 1.4, 16),
+        new THREE.MeshStandardMaterial({ color: 0x78350f })
+      );
+      table.position.y = 0.7;
+      dominoGroup.add(table);
+      const elders = [];
+      for (let i = 0; i < 4; i++) {
+        const ang = (i / 4) * Math.PI * 2;
+        const elder = createHuman(0x64748b, 0x0f172a, 0.95);
+        elder.position.set(Math.cos(ang) * 5.2, 0, Math.sin(ang) * 5.2);
+        elder.lookAt(0, 0, 0);
+        dominoGroup.add(elder);
+        elders.push(elder);
+      }
+      scene.add(dominoGroup);
+
+      // Yeni il Yolkası
+      const yolka = new THREE.Group();
+      yolka.position.set(0, 0, -65);
+      for (let i = 0; i < 4; i++) {
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(6.5 - i * 1.2, 6, 12),
+          new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.8 })
+        );
+        cone.position.y = 4 + i * 3.4;
+        yolka.add(cone);
+      }
+      scene.add(yolka);
+
+      // Qar hissəcikləri
+      const snowCount = 700;
+      const snowPos = new Float32Array(snowCount * 3);
+      for (let i = 0; i < snowCount; i++) {
+        snowPos[i * 3] = (Math.random() - 0.5) * 520;
+        snowPos[i * 3 + 1] = Math.random() * 120;
+        snowPos[i * 3 + 2] = (Math.random() - 0.5) * 520;
+      }
+      const snowGeo = new THREE.BufferGeometry();
+      snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+      const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.4 }));
+      scene.add(snow);
+
+      // Avtopark modelləri: 07, 06, Niva, Mercedes, BMW, Polis
+      const CAR_TYPES = [
+        { id: '07', name: '07 (VAZ 2107)', price: 0, color: 0xdc2626, w: 2.2, h: 1.15, l: 4.6, cabinH: 0.78 },
+        { id: '06', name: '06 (VAZ 2106)', price: 150, color: 0xeab308, w: 2.22, h: 1.15, l: 4.55, cabinH: 0.78 },
+        { id: 'niva', name: 'Niva 4x4', price: 250, color: 0x16a34a, w: 2.25, h: 1.42, l: 4.2, cabinH: 0.9 },
+        { id: 'merc', name: 'Mercedes', price: 450, color: 0x0f172a, w: 2.38, h: 1.18, l: 5.05, cabinH: 0.76 },
+        { id: 'bmw', name: 'BMW', price: 500, color: 0x2563eb, w: 2.36, h: 1.12, l: 4.95, cabinH: 0.72 },
+        { id: 'police', name: 'Polis Maşını', price: 300, color: 0xf8fafc, w: 2.32, h: 1.22, l: 4.85, cabinH: 0.8, isPolice: true }
+      ];
+
+      function buildCarMesh(spec, customColor) {
+        const g = new THREE.Group();
+        const bodyMat = new THREE.MeshStandardMaterial({ color: customColor ?? spec.color, metalness: 0.35, roughness: 0.32 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(spec.w, spec.h, spec.l), bodyMat);
+        body.position.y = spec.h * 0.5 + 0.45;
+        g.add(body);
+
+        const cabin = new THREE.Mesh(
+          new THREE.BoxGeometry(spec.w * 0.84, spec.cabinH, spec.l * 0.48),
+          new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 })
+        );
+        cabin.position.set(0, spec.h + spec.cabinH * 0.5 + 0.35, -0.2);
+        g.add(cabin);
+
+        let beaconR = null, beaconB = null;
+        if (spec.isPolice) {
+          beaconR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.35), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+          beaconR.position.set(-0.45, spec.h + spec.cabinH + 0.48, -0.2);
+          beaconB = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.28, 0.35), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+          beaconB.position.set(0.45, spec.h + spec.cabinH + 0.48, -0.2);
+          g.add(beaconR, beaconB);
+        }
+
+        const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.36, 12);
+        wheelGeo.rotateZ(Math.PI / 2);
+        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+        for (const [wx, wz] of [[-spec.w * 0.52, spec.l * 0.32], [spec.w * 0.52, spec.l * 0.32], [-spec.w * 0.52, -spec.l * 0.32], [spec.w * 0.52, -spec.l * 0.32]]) {
+          const w = new THREE.Mesh(wheelGeo, wheelMat);
+          w.position.set(wx, 0.48, wz);
+          g.add(w);
+        }
+        g.userData = { beaconR, beaconB };
+        return g;
+      }
+
+      const state = {
+        x: 15, z: 0, vx: 0, vz: 0, angle: Math.PI,
+        nitro: 100, money: 500, score: 0,
+        carIdx: 0, carColor: null, owned: { 0: true },
+        onFoot: false, px: 15, pz: 0, timeMode: 1, soundOn: false
+      };
+
+      let playerCar = buildCarMesh(CAR_TYPES[0]);
+      scene.add(playerCar);
+
+      const playerHuman = createHuman(0x2563eb, 0x1e293b, 1);
+      playerHuman.visible = false;
+      scene.add(playerHuman);
+
+      // Şəhər trafiki (07, 06, Niva, Mercedes, BMW, Polis)
+      const traffic = [];
+      for (let i = 0; i < 12; i++) {
+        const spec = CAR_TYPES[i % CAR_TYPES.length];
+        const mesh = buildCarMesh(spec);
+        const horizontal = i % 2 === 0;
+        const lane = roadCoords[i % roadCoords.length] + (i % 3 === 0 ? 4.5 : -4.5);
+        scene.add(mesh);
+        traffic.push({
+          mesh,
+          horizontal,
+          lane,
+          pos: (Math.random() - 0.5) * 650,
+          dir: i % 4 < 2 ? 1 : -1,
+          speed: spec.isPolice ? 34 : 24 + (i % 3) * 5
+        });
+      }
+
+      // Piyadalar və Polis əməkdaşları
+      const pedestrians = [];
+      for (let i = 0; i < 14; i++) {
+        const isCop = i % 5 === 0;
+        const p = createHuman(isCop ? 0x1d4ed8 : 0x94a3b8, 0x0f172a, 0.95);
+        p.position.set((Math.random() - 0.5) * 260, 0, (Math.random() -
